@@ -1,1429 +1,1327 @@
 
-"use strict";
+'use strict';
 
 /* =========================================
-   CHESS ACADEMY
-   Main application script
-========================================= */
-
-
-/* ---------- CONFIGURATION ---------- */
-
-const TOTAL_LEVELS = 50;
-
-const STORAGE_KEY = "chessAcademySave_v1";
-
-const PIECES = {
-    w: {
-        k: "♔",
-        q: "♕",
-        r: "♖",
-        b: "♗",
-        n: "♘",
-        p: "♙"
-    },
-    b: {
-        k: "♚",
-        q: "♛",
-        r: "♜",
-        b: "♝",
-        n: "♞",
-        p: "♟"
-    }
-};
-
-const PIECE_VALUES = {
-    p: 100,
-    n: 320,
-    b: 330,
-    r: 500,
-    q: 900,
-    k: 20000
-};
-
-const OPPONENTS = [
-    "Новичок",
-    "Ученик",
-    "Любитель",
-    "Тактик",
-    "Стратег",
-    "Аналитик",
-    "Комбинационный игрок",
-    "Защитник",
-    "Атакующий",
-    "Опытный игрок",
-    "Шахматист",
-    "Тактический мастер",
-    "Позиционный игрок",
-    "Контратакующий",
-    "Комбинист",
-    "Кандидат",
-    "Мастер",
-    "Сильный мастер",
-    "Эксперт",
-    "Гроссмейстер",
-    "Молодой талант",
-    "Профессионал",
-    "Чемпион клуба",
-    "Мастер атаки",
-    "Мастер защиты",
-    "Сильный тактик",
-    "Позиционный мастер",
-    "Международный мастер",
-    "Сильный международный мастер",
-    "Гроссмейстер II",
-    "Гроссмейстер III",
-    "Элитный игрок",
-    "Мастер комбинаций",
-    "Чемпион страны",
-    "Сильнейший соперник",
-    "Супергроссмейстер",
-    "Элитный гроссмейстер",
-    "Мастер мирового уровня",
-    "Претендент",
-    "Чемпион мира",
-    "Легенда шахмат",
-    "Абсолютный чемпион",
-    "Великий мастер",
-    "Непобедимый",
-    "Король тактики",
-    "Король стратегии",
-    "Легендарный чемпион",
-    "Вершина шахмат",
-    "Финальный босс",
-    "Chess Academy Champion"
-];
-
-const ELO_LEVELS = Array.from(
-    { length: TOTAL_LEVELS },
-    (_, index) => 600 + index * 45
-);
-
-
-/* ---------- GAME STATE ---------- */
-
-let chess = null;
-
-let currentMode = "career";
-
-let currentLevel = 1;
-
-let selectedSquare = null;
-
-let legalTargets = [];
-
-let gameLocked = false;
-
-let botThinking = false;
-
-let gameFinished = false;
-
-let lastMove = null;
-
-let hintMove = null;
-
-let toastTimeout = null;
-
-
-/* ---------- SAVE DATA ---------- */
-
-const defaultSave = {
-    unlockedLevel: 1,
-    completedLevels: [],
-    wins: 0,
-    losses: 0,
-    draws: 0,
-    games: 0,
-    history: []
-};
-
-let saveData = loadSave();
-
-
-function loadSave() {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-
-        if (!raw) {
-            return structuredClone(defaultSave);
-        }
-
-        const parsed = JSON.parse(raw);
-
-        return {
-            ...structuredClone(defaultSave),
-            ...parsed,
-            completedLevels: Array.isArray(parsed.completedLevels)
-                ? parsed.completedLevels
-                : [],
-            history: Array.isArray(parsed.history)
-                ? parsed.history
-                : []
-        };
-
-    } catch (error) {
-        console.error("Ошибка загрузки сохранения:", error);
-        return structuredClone(defaultSave);
-    }
-}
-
-
-function saveProgress() {
-    try {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(saveData)
-        );
-    } catch (error) {
-        console.error("Не удалось сохранить прогресс:", error);
-        showToast("Не удалось сохранить прогресс");
-    }
-}
-
-
-/* ---------- DOM ELEMENTS ---------- */
-
-const $ = (id) => document.getElementById(id);
-
-const boardElement = $("board");
-
-const gameStatus = $("gameStatus");
-
-const moveList = $("moveList");
-
-const levelGrid = $("levelGrid");
-
-
-/* ---------- INITIALIZATION ---------- */
-
-document.addEventListener("DOMContentLoaded", initialize);
-
-
-function initialize() {
-
-    if (typeof Chess === "undefined") {
-        showToast("Не удалось загрузить шахматную библиотеку");
-        return;
-    }
-
-    chess = new Chess();
-
-    createLevelCards();
-
-    updateAllStats();
-
-    bindEvents();
-
-    renderBoard();
-
-    showView("homeView");
-
-}
-
-
-/* ---------- EVENTS ---------- */
-
-function bindEvents() {
-
-    $("continueBtn").addEventListener("click", () => {
-        startCareer(saveData.unlockedLevel);
-    });
-
-    $("practiceBtn").addEventListener("click", () => {
-        startPractice();
-    });
-
-    $("backBtn").addEventListener("click", leaveGame);
-
-    $("statsBack").addEventListener("click", () => {
-        showView("homeView");
-    });
-
-    $("hintBtn").addEventListener("click", showHint);
-
-    $("undoBtn").addEventListener("click", undoMove);
-
-    $("restartBtn").addEventListener("click", restartGame);
-
-    $("settingsBtn").addEventListener("click", openSettings);
-
-    $("modalClose").addEventListener("click", closeSettings);
-
-    $("modal").addEventListener("click", (event) => {
-        if (event.target === $("modal")) {
-            closeSettings();
-        }
-    });
-
-    $("resetProgress").addEventListener("click", resetProgress);
-
-    document.querySelectorAll(".nav-item").forEach((button) => {
-
-        button.addEventListener("click", () => {
-
-            const view = button.dataset.view;
-
-            if (view === "statsView") {
-                updateAllStats();
-            }
-
-            showView(view);
-
-        });
-
-    });
-
-}
-
-
-/* ---------- VIEW NAVIGATION ---------- */
-
-function showView(viewId) {
-
-    document.querySelectorAll(".view").forEach((view) => {
-        view.classList.remove("active");
-    });
-
-    const target = $(viewId);
-
-    if (target) {
-        target.classList.add("active");
-    }
-
-    document.querySelectorAll(".nav-item").forEach((button) => {
-
-        button.classList.toggle(
-            "active",
-            button.dataset.view === viewId
-        );
-
-    });
-
-}
-
-
-/* ---------- CAREER LEVELS ---------- */
-
-function createLevelCards() {
-
-    levelGrid.innerHTML = "";
-
-    for (let i = 1; i <= TOTAL_LEVELS; i++) {
-
-        const completed = saveData.completedLevels.includes(i);
-
-        const unlocked = i <= saveData.unlockedLevel;
-
-        const card = document.createElement("button");
-
-        card.className = "level-card";
-
-        if (completed) {
-            card.classList.add("done");
-        }
-
-        card.disabled = !unlocked;
-
-        const levelNumber = String(i).padStart(2, "0");
-
-        const name = OPPONENTS[i - 1];
-
-        const rating = ELO_LEVELS[i - 1];
-
-        card.innerHTML = `
-            <div class="level-num">
-                ${completed ? "✓ ПРОЙДЕН" : "УРОВЕНЬ " + levelNumber}
-            </div>
-
-            <strong>${name}</strong>
-
-            <div class="level-rating">
-                ${rating} ELO
-            </div>
-        `;
-
-        card.addEventListener("click", () => {
-
-            if (unlocked) {
-                startCareer(i);
-            }
-
-        });
-
-        levelGrid.appendChild(card);
-
-    }
-
-    updateCareerProgress();
-
-}
-
-
-function updateCareerProgress() {
-
-    const completed = saveData.completedLevels.length;
-
-    const percentage = (completed / TOTAL_LEVELS) * 100;
-
-    $("progressText").textContent =
-        `${completed} / ${TOTAL_LEVELS} пройдено`;
-
-    $("progressFill").style.width = percentage + "%";
-
-    $("topLevel").textContent =
-        String(saveData.unlockedLevel).padStart(2, "0");
-
-    $("topWins").textContent = saveData.wins;
-
-}
-
-
-/* ---------- START GAME ---------- */
-
-function startCareer(level) {
-
-    if (level > saveData.unlockedLevel) {
-        showToast("Сначала пройди предыдущий уровень");
-        return;
-    }
-
-    currentMode = "career";
-
-    currentLevel = level;
-
-    startNewGame();
-
-}
-
-
-function startPractice() {
-
-    currentMode = "practice";
-
-    currentLevel = saveData.unlockedLevel;
-
-    startNewGame();
-
-}
-
-
-function startNewGame() {
-
-    chess = new Chess();
-
-    selectedSquare = null;
-
-    legalTargets = [];
-
-    gameLocked = false;
-
-    botThinking = false;
-
-    gameFinished = false;
-
-    lastMove = null;
-
-    hintMove = null;
-
-    const opponent = OPPONENTS[currentLevel - 1];
-
-    const rating = ELO_LEVELS[currentLevel - 1];
-
-    $("gameModeLabel").textContent =
-        currentMode === "career"
-            ? "КАРЬЕРА"
-            : "ТРЕНИРОВКА";
-
-    $("opponentName").textContent =
-        currentMode === "career"
-            ? opponent
-            : "Тренировочный соперник";
-
-    $("botName").textContent =
-        currentMode === "career"
-            ? opponent
-            : "Компьютер";
-
-    $("botStatus").textContent = "Компьютер";
-
-    $("opponentElo").textContent = rating + " ELO";
-
-    $("modeNote").textContent =
-        currentMode === "career"
-            ? "В карьере подсказки и отмена ходов отключены."
-            : "В тренировке доступны подсказки и отмена ходов.";
-
-    updateControlButtons();
-
-    updateGameStatus("Твой ход. Сделай первый ход.");
-
-    updateMoveList();
-
-    renderBoard();
-
-    showView("gameView");
-
-}
-
-
-/* ---------- BOARD RENDERING ---------- */
-
-function renderBoard() {
-
-    if (!chess || !boardElement) return;
-
-    boardElement.innerHTML = "";
-
-    const board = chess.board();
-
-    for (let row = 0; row < 8; row++) {
-
-        for (let col = 0; col < 8; col++) {
-
-            const square = board[row][col];
-
-            const file = "abcdefgh"[col];
-
-            const rank = 8 - row;
-
-            const squareName = file + rank;
-
-            const button = document.createElement("button");
-
-            button.className = "square";
-
-            const isLight = (row + col) % 2 === 0;
-
-            button.classList.add(
-                isLight ? "light" : "dark"
-            );
-
-            if (selectedSquare === squareName) {
-                button.classList.add("selected");
-            }
-
-            if (
-                lastMove &&
-                (lastMove.from === squareName ||
-                lastMove.to === squareName)
-            ) {
-                button.classList.add("last");
-            }
-
-            if (legalTargets.includes(squareName)) {
-
-                const isCapture = Boolean(square);
-
-                button.classList.add(
-                    isCapture ? "capture" : "legal"
-                );
-
-            }
-
-            if (square) {
-
-                button.textContent =
-                    PIECES[square.color][square.type];
-
-                button.classList.add(
-                    square.color === "w"
-                        ? "piece-white"
-                        : "piece-black"
-                );
-
-            }
-
-            button.dataset.square = squareName;
-
-            button.addEventListener("click", () => {
-                handleSquareClick(squareName);
-            });
-
-            boardElement.appendChild(button);
-
-        }
-
-    }
-
-    updateTurnIndicators();
-
-}
-
-
-/* ---------- PLAYER INPUT ---------- */
-
-function handleSquareClick(squareName) {
-
-    if (gameLocked || botThinking || gameFinished) {
-        return;
-    }
-
-    if (chess.turn() !== "w") {
-        return;
-    }
-
-    const piece = chess.get(squareName);
-
-    if (!selectedSquare) {
-
-        if (piece && piece.color === "w") {
-            selectSquare(squareName);
-        }
-
-        return;
-
-    }
-
-    if (selectedSquare === squareName) {
-
-        clearSelection();
-
-        return;
-
-    }
-
-    if (piece && piece.color === "w") {
-
-        selectSquare(squareName);
-
-        return;
-
-    }
-
-    const move = chess.move({
-        from: selectedSquare,
-        to: squareName,
-        promotion: "q"
-    });
-
-    if (!move) {
-
-        showToast("Недопустимый ход");
-
-        clearSelection();
-
-        return;
-
-    }
-
-    lastMove = {
-        from: move.from,
-        to: move.to
+   CHESS ACADEMY — APP.JS
+   Version 2.0
+   ========================================= */
+
+(() => {
+    const $ = (selector) => document.querySelector(selector);
+    const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+    const STORAGE_KEY = 'chess_academy_save_v2';
+
+    const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const PIECE_NAMES = {
+        k: 'Король',
+        q: 'Ферзь',
+        r: 'Ладья',
+        b: 'Слон',
+        n: 'Конь',
+        p: 'Пешка'
     };
 
-    hintMove = null;
-
-    clearSelection();
-
-    renderBoard();
-
-    updateMoveList();
-
-    if (checkGameEnd()) {
-        return;
-    }
-
-    updateGameStatus("Компьютер думает...");
-
-    botThinking = true;
-
-    updateControlButtons();
-
-    setTimeout(makeBotMove, 450);
-
-}
-
-
-function selectSquare(squareName) {
-
-    selectedSquare = squareName;
-
-    const moves = chess.moves({
-        square: squareName,
-        verbose: true
-    });
-
-    legalTargets = moves.map((move) => move.to);
-
-    renderBoard();
-
-}
-
-
-function clearSelection() {
-
-    selectedSquare = null;
-
-    legalTargets = [];
-
-    renderBoard();
-
-}
-
-
-/* ---------- COMPUTER MOVE ---------- */
-
-/*
-   В этой первой версии используется встроенный
-   поисковый алгоритм на основе оценки позиции.
-
-   Это рабочий базовый бот, но пока не Stockfish.
-   Подключение полноценного Stockfish будет отдельным
-   следующим этапом.
-*/
-
-function makeBotMove() {
-
-    if (gameFinished || !chess || chess.turn() !== "b") {
-
-        botThinking = false;
-
-        updateControlButtons();
-
-        return;
-
-    }
-
-    const bestMove = findBestMove(chess, 2);
-
-    if (!bestMove) {
-
-        botThinking = false;
-
-        checkGameEnd();
-
-        return;
-
-    }
-
-    const move = chess.move({
-        from: bestMove.from,
-        to: bestMove.to,
-        promotion: bestMove.promotion || "q"
-    });
-
-    botThinking = false;
-
-    if (!move) {
-        updateControlButtons();
-        return;
-    }
-
-    lastMove = {
-        from: move.from,
-        to: move.to
-    };
-
-    renderBoard();
-
-    updateMoveList();
-
-    if (!checkGameEnd()) {
-
-        updateGameStatus(
-            chess.in_check()
-                ? "Шах! Твой ход."
-                : "Твой ход."
-        );
-
-    }
-
-    updateControlButtons();
-
-}
-
-
-/* ---------- SIMPLE SEARCH ENGINE ---------- */
-
-function findBestMove(position, depth) {
-
-    const moves = position.moves({
-        verbose: true
-    });
-
-    if (!moves.length) return null;
-
-    let bestScore = -Infinity;
-
-    let bestMoves = [];
-
-    for (const move of moves) {
-
-        const next = new Chess(position.fen());
-
-        next.move({
-            from: move.from,
-            to: move.to,
-            promotion: move.promotion || "q"
-        });
-
-        const score = -negamax(
-            next,
-            depth - 1,
-            -Infinity,
-            Infinity
-        );
-
-        if (score > bestScore) {
-
-            bestScore = score;
-
-            bestMoves = [move];
-
-        } else if (score === bestScore) {
-
-            bestMoves.push(move);
-
-        }
-
-    }
-
-    if (!bestMoves.length) return null;
-
-    return bestMoves[
-        Math.floor(Math.random() * bestMoves.length)
+    const LEVELS = Array.from({ length: 50 }, (_, i) => ({
+        id: i + 1,
+        name: [
+            'Первые шаги', 'Разминка', 'Новичок', 'Тактик',
+            'Начинающий', 'Ученик', 'Комбинации', 'Защитник',
+            'Атакующий', 'Стратег'
+        ][i % 10] + (i >= 10 ? ` ${Math.floor(i / 10) + 1}` : ''),
+        elo: 600 + i * 45
+    }));
+
+    const OPPONENTS = [
+        'Alex', 'Mikhail', 'Daniel', 'Oliver', 'Victor',
+        'Sophia', 'Max', 'Ethan', 'Robert', 'Leo',
+        'Arthur', 'David', 'Lucas', 'William', 'Anna'
     ];
 
-}
+    const DEFAULT_SAVE = {
+        unlockedLevel: 1,
+        completedLevels: [],
+        gamesPlayed: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        history: [],
+        bestStreak: 0,
+        currentStreak: 0
+    };
 
+    let save = loadSave();
+    let chess = null;
+    let mode = 'career';
+    let currentLevel = 1;
+    let selectedSquare = null;
+    let legalMoves = [];
+    let lastMove = null;
+    let hintMove = null;
+    let botThinking = false;
+    let gameFinished = false;
+    let moveHistory = [];
+    let boardFlipped = false;
+    let botTimer = null;
 
-function negamax(position, depth, alpha, beta) {
+    /* =========================================
+       SVG CHESS PIECES
+       ========================================= */
 
-    if (position.in_checkmate()) {
-        return -100000 - depth;
+    function pieceSVG(type, color) {
+        const white = color === 'w';
+
+        const fill = white ? '#fffdf3' : '#343a45';
+        const stroke = white ? '#777d83' : '#141820';
+        const accent = white ? '#d6d2c7' : '#68717e';
+        const shadow = white ? '#c8c4b8' : '#202630';
+
+        const common = `
+            fill="${fill}"
+            stroke="${stroke}"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+        `;
+
+        const base = `
+            <path d="M24 82 Q50 77 76 82 L80 89 Q50 94 20 89 Z" ${common}/>
+            <path d="M28 77 Q50 73 72 77 L76 82 Q50 86 24 82 Z" fill="${accent}" stroke="${stroke}" stroke-width="1.8"/>
+        `;
+
+        const shapes = {
+            p: `
+                <circle cx="50" cy="31" r="12" ${common}/>
+                <path d="M43 43 Q44 51 38 59 L33 76 H67 L62 59 Q56 51 57 43 Z" ${common}/>
+                ${base}
+            `,
+            r: `
+                <path d="M29 19 H39 V29 H45 V19 H55 V29 H61 V19 H71 V39 H64 L68 76 H32 L36 39 H29 Z" ${common}/>
+                <path d="M39 39 H61" fill="none" stroke="${accent}" stroke-width="3"/>
+                ${base}
+            `,
+            n: `
+                <path d="M29 76 Q31 63 39 54 L33 42 Q29 34 36 27 L47 20 L44 34 L55 30 Q65 32 68 42 L64 54 Q70 64 72 76 Z" ${common}/>
+                <path d="M39 42 Q50 34 63 43" fill="none" stroke="${accent}" stroke-width="3"/>
+                <circle cx="54" cy="37" r="2.5" fill="${stroke}"/>
+                <path d="M37 54 Q48 59 64 54" fill="none" stroke="${accent}" stroke-width="2"/>
+                ${base}
+            `,
+            b: `
+                <path d="M50 12 C39 25 37 34 44 44 L35 57 L32 76 H68 L65 57 L56 44 C63 34 61 25 50 12 Z" ${common}/>
+                <path d="M43 37 L57 23" stroke="${accent}" stroke-width="3"/>
+                <circle cx="50" cy="28" r="3" fill="${accent}"/>
+                ${base}
+            `,
+            q: `
+                <path d="M27 28 L37 43 L50 24 L63 43 L73 28 L67 76 H33 Z" ${common}/>
+                <circle cx="27" cy="24" r="5" ${common}/>
+                <circle cx="50" cy="18" r="5" ${common}/>
+                <circle cx="73" cy="24" r="5" ${common}/>
+                <path d="M36 55 H64" stroke="${accent}" stroke-width="3"/>
+                ${base}
+            `,
+            k: `
+                <path d="M45 13 H55 V27 H68 V36 H56 L61 48 Q66 55 66 76 H34 Q34 55 39 48 L44 36 H32 V27 H45 Z" ${common}/>
+                <path d="M50 4 V20 M42 12 H58" stroke="${accent}" stroke-width="4"/>
+                <path d="M39 58 H61" stroke="${accent}" stroke-width="3"/>
+                ${base}
+            `
+        };
+
+        return `
+            <svg class="piece-svg" viewBox="0 0 100 100"
+                 xmlns="http://www.w3.org/2000/svg"
+                 aria-label="${white ? 'Белая' : 'Чёрная'} ${PIECE_NAMES[type]}">
+                <defs>
+                    <linearGradient id="piece-${type}-${color}" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="${fill}"/>
+                        <stop offset="100%" stop-color="${shadow}"/>
+                    </linearGradient>
+                </defs>
+                <g filter="drop-shadow(0 2px 1px #0003)">
+                    ${shapes[type]}
+                </g>
+            </svg>
+        `;
     }
 
-    if (position.in_draw()) {
-        return 0;
+    /* =========================================
+       STORAGE
+       ========================================= */
+
+    function loadSave() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return structuredClone(DEFAULT_SAVE);
+
+            const parsed = JSON.parse(raw);
+
+            return {
+                ...structuredClone(DEFAULT_SAVE),
+                ...parsed,
+                completedLevels: Array.isArray(parsed.completedLevels)
+                    ? parsed.completedLevels : [],
+                history: Array.isArray(parsed.history)
+                    ? parsed.history : []
+            };
+        } catch {
+            return structuredClone(DEFAULT_SAVE);
+        }
     }
 
-    if (depth <= 0) {
-        return evaluatePosition(position);
+    function saveData() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+        } catch (error) {
+            console.warn('Не удалось сохранить прогресс:', error);
+        }
     }
 
-    const moves = position.moves({
-        verbose: true
-    });
+    /* =========================================
+       DOM HELPERS
+       ========================================= */
 
-    if (!moves.length) {
-        return position.in_check() ? -100000 : 0;
+    function findElement(...selectors) {
+        for (const selector of selectors) {
+            const element = $(selector);
+            if (element) return element;
+        }
+        return null;
     }
 
-    let bestScore = -Infinity;
+    function showToast(message) {
+        let toast = findElement('#toast', '.toast');
 
-    for (const move of moves) {
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'toast';
+            toast.className = 'toast';
+            document.body.appendChild(toast);
+        }
 
-        const next = new Chess(position.fen());
+        toast.textContent = message;
+        toast.classList.add('show');
 
-        next.move({
-            from: move.from,
-            to: move.to,
-            promotion: move.promotion || "q"
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => {
+            toast.classList.remove('show');
+        }, 2500);
+    }
+
+    function showView(name) {
+        const views = {
+            home: ['#homeView', '#home-view', '[data-view="home"]'],
+            game: ['#gameView', '#game-view', '[data-view="game"]'],
+            stats: ['#statsView', '#stats-view', '[data-view="stats"]']
+        };
+
+        Object.values(views).flat().forEach(selector => {
+            const element = $(selector);
+            if (element) element.classList.remove('active');
         });
 
-        const score = -negamax(
-            next,
-            depth - 1,
-            -beta,
-            -alpha
+        const target = findElement(...(views[name] || []));
+        if (target) target.classList.add('active');
+
+        $$('.nav-item').forEach(item => {
+            item.classList.toggle(
+                'active',
+                item.dataset.view === name
+            );
+        });
+    }
+
+    /* =========================================
+       CAREER
+       ========================================= */
+
+    function renderLevels() {
+        const container = findElement(
+            '#levelGrid',
+            '#levelsGrid',
+            '#levels',
+            '.level-grid'
         );
 
-        bestScore = Math.max(bestScore, score);
+        if (!container) return;
 
-        alpha = Math.max(alpha, score);
+        container.innerHTML = '';
 
-        if (alpha >= beta) {
-            break;
+        LEVELS.forEach(level => {
+            const unlocked = level.id <= save.unlockedLevel;
+            const completed = save.completedLevels.includes(level.id);
+
+            const card = document.createElement('button');
+            card.className = 'level-card';
+            if (completed) card.classList.add('done');
+            card.disabled = !unlocked;
+
+            card.innerHTML = `
+                <div class="level-num">
+                    УРОВЕНЬ ${String(level.id).padStart(2, '0')}
+                    ${completed ? ' ✓' : ''}
+                </div>
+                <strong>${level.name}</strong>
+                <div class="level-rating">
+                    ${level.elo} ELO
+                    ${!unlocked ? ' · 🔒' : ''}
+                </div>
+            `;
+
+            card.addEventListener('click', () => {
+                if (unlocked) startGame('career', level.id);
+            });
+
+            container.appendChild(card);
+        });
+
+        const progress = Math.round(
+            (save.completedLevels.length / LEVELS.length) * 100
+        );
+
+        const progressBar = findElement(
+            '#progressBar',
+            '.progress-track div'
+        );
+
+        if (progressBar) {
+            progressBar.style.width = `${progress}%`;
         }
 
-    }
+        const progressText = findElement(
+            '#progressText',
+            '.progress-percent'
+        );
 
-    return bestScore;
-
-}
-
-
-function evaluatePosition(position) {
-
-    const board = position.board();
-
-    let score = 0;
-
-    for (let row = 0; row < 8; row++) {
-
-        for (let col = 0; col < 8; col++) {
-
-            const piece = board[row][col];
-
-            if (!piece) continue;
-
-            let value = PIECE_VALUES[piece.type];
-
-            const centerDistance =
-                Math.abs(3.5 - col) +
-                Math.abs(3.5 - row);
-
-            if (piece.type === "n" || piece.type === "b") {
-                value += Math.max(0, 20 - centerDistance * 4);
-            }
-
-            if (piece.type === "p") {
-
-                const advancement =
-                    piece.color === "w"
-                        ? 6 - row
-                        : row - 1;
-
-                value += advancement * 5;
-
-            }
-
-            score += piece.color === "w"
-                ? value
-                : -value;
-
+        if (progressText) {
+            progressText.textContent = `${progress}%`;
         }
 
+        updateHeaderStats();
     }
 
-    return position.turn() === "w"
-        ? score
-        : -score;
+    function updateHeaderStats() {
+        const level = findElement('#currentLevel', '.current-level');
+        if (level) level.textContent = save.unlockedLevel;
 
-}
+        const wins = findElement('#headerWins', '.header-wins');
+        if (wins) wins.textContent = save.wins;
 
-
-/* ---------- HINT SYSTEM ---------- */
-
-function showHint() {
-
-    if (currentMode !== "practice") {
-        showToast("Подсказки доступны только в тренировке");
-        return;
+        const played = findElement('#headerGames', '.header-games');
+        if (played) played.textContent = save.gamesPlayed;
     }
 
-    if (gameFinished || botThinking || chess.turn() !== "w") {
-        showToast("Сейчас нельзя использовать подсказку");
-        return;
+    /* =========================================
+       GAME START
+       ========================================= */
+
+    function startGame(gameMode = 'career', level = 1) {
+        if (typeof Chess === 'undefined') {
+            showToast('Ошибка: библиотека chess.js не загружена');
+            return;
+        }
+
+        clearTimeout(botTimer);
+
+        mode = gameMode;
+        currentLevel = level;
+
+        chess = new Chess();
+        selectedSquare = null;
+        legalMoves = [];
+        lastMove = null;
+        hintMove = null;
+        botThinking = false;
+        gameFinished = false;
+        moveHistory = [];
+        boardFlipped = false;
+
+        const opponent = OPPONENTS[(level - 1) % OPPONENTS.length];
+
+        const title = findElement(
+            '#gameTitle',
+            '#gameName',
+            '.game-header h2'
+        );
+
+        if (title) {
+            title.textContent = mode === 'career'
+                ? `Уровень ${level}`
+                : 'Тренировочная партия';
+        }
+
+        const opponentName = findElement(
+            '#opponentName',
+            '#botName',
+            '.opponent-name'
+        );
+
+        if (opponentName) {
+            opponentName.textContent = mode === 'career'
+                ? opponent
+                : 'Chess Academy Bot';
+        }
+
+        const elo = findElement('#opponentElo', '.opponent-elo');
+        if (elo) {
+            elo.textContent = mode === 'career'
+                ? `${LEVELS[level - 1].elo} ELO`
+                : 'Тренировка';
+        }
+
+        const careerNote = findElement(
+            '#careerNote',
+            '.career-note'
+        );
+
+        if (careerNote) {
+            careerNote.classList.toggle('hidden', mode !== 'career');
+        }
+
+        updateControlAvailability();
+        renderBoard();
+        renderMoveList();
+        updateGameStatus();
+        showView('game');
     }
 
-    const bestMove = findBestMove(chess, 2);
+    /* =========================================
+       BOARD RENDERING
+       ========================================= */
 
-    if (!bestMove) {
-        showToast("Подходящего хода нет");
-        return;
+    function renderBoard() {
+        const board = findElement(
+            '#chessBoard',
+            '#board',
+            '.board'
+        );
+
+        if (!board || !chess) return;
+
+        board.innerHTML = '';
+
+        const position = chess.board();
+
+        for (let row = 0; row < 8; row++) {
+            for (let col = 0; col < 8; col++) {
+                const rank = boardFlipped ? row + 1 : 8 - row;
+                const file = boardFlipped ? FILES[7 - col] : FILES[col];
+                const squareName = file + rank;
+
+                const actualRow = 8 - rank;
+                const actualCol = FILES.indexOf(file);
+                const piece = position[actualRow][actualCol];
+
+                const square = document.createElement('button');
+                square.type = 'button';
+                square.className = 'square';
+                square.dataset.square = squareName;
+
+                const isLight = (actualRow + actualCol) % 2 === 0;
+                square.classList.add(isLight ? 'light' : 'dark');
+
+                if (selectedSquare === squareName) {
+                    square.classList.add('selected');
+                }
+
+                if (
+                    lastMove &&
+                    (lastMove.from === squareName ||
+                     lastMove.to === squareName)
+                ) {
+                    square.classList.add('last');
+                }
+
+                if (
+                    hintMove &&
+                    (hintMove.from === squareName ||
+                     hintMove.to === squareName)
+                ) {
+                    square.classList.add('hint-from');
+                }
+
+                const move = legalMoves.find(m => m.to === squareName);
+
+                if (move) {
+                    square.classList.add(
+                        move.captured ? 'capture' : 'legal'
+                    );
+                }
+
+                if (piece) {
+                    square.innerHTML += pieceSVG(piece.type, piece.color);
+
+                    if (
+                        piece.color === 'w' &&
+                        mode === 'career' ||
+                        piece.color === 'w' &&
+                        mode === 'practice'
+                    ) {
+                        square.draggable = true;
+                    }
+                }
+
+                if (col === 0) {
+                    const rankLabel = document.createElement('span');
+                    rankLabel.className = 'board-coordinate coordinate-rank';
+                    rankLabel.textContent = rank;
+                    square.appendChild(rankLabel);
+                }
+
+                if (row === 7) {
+                    const fileLabel = document.createElement('span');
+                    fileLabel.className = 'board-coordinate coordinate-file';
+                    fileLabel.textContent = file;
+                    square.appendChild(fileLabel);
+                }
+
+                square.addEventListener('click', () => {
+                    handleSquareClick(squareName);
+                });
+
+                square.addEventListener('dragstart', event => {
+                    if (
+                        !piece ||
+                        piece.color !== 'w' ||
+                        chess.turn() !== 'w' ||
+                        gameFinished ||
+                        botThinking
+                    ) {
+                        event.preventDefault();
+                        return;
+                    }
+
+                    selectedSquare = squareName;
+                    legalMoves = chess.moves({
+                        square: squareName,
+                        verbose: true
+                    });
+
+                    event.dataTransfer.setData('text/plain', squareName);
+                    event.dataTransfer.effectAllowed = 'move';
+
+                    setTimeout(renderBoard, 0);
+                });
+
+                square.addEventListener('dragover', event => {
+                    event.preventDefault();
+                    square.classList.add('drag-over');
+                });
+
+                square.addEventListener('dragleave', () => {
+                    square.classList.remove('drag-over');
+                });
+
+                square.addEventListener('drop', event => {
+                    event.preventDefault();
+                    square.classList.remove('drag-over');
+
+                    const from = event.dataTransfer.getData('text/plain');
+                    if (from) makePlayerMove(from, squareName);
+                });
+
+                board.appendChild(square);
+            }
+        }
     }
 
-    hintMove = {
-        from: bestMove.from,
-        to: bestMove.to
+    /* =========================================
+       PLAYER INPUT
+       ========================================= */
+
+    function handleSquareClick(squareName) {
+        if (
+            !chess ||
+            gameFinished ||
+            botThinking ||
+            chess.turn() !== 'w'
+        ) return;
+
+        const piece = chess.get(squareName);
+
+        if (selectedSquare) {
+            if (selectedSquare === squareName) {
+                selectedSquare = null;
+                legalMoves = [];
+                renderBoard();
+                return;
+            }
+
+            const legal = legalMoves.some(m => m.to === squareName);
+
+            if (legal) {
+                makePlayerMove(selectedSquare, squareName);
+                return;
+            }
+        }
+
+        if (piece && piece.color === 'w') {
+            selectedSquare = squareName;
+            legalMoves = chess.moves({
+                square: squareName,
+                verbose: true
+            });
+            hintMove = null;
+            renderBoard();
+            return;
+        }
+
+        selectedSquare = null;
+        legalMoves = [];
+        renderBoard();
+    }
+
+    function makePlayerMove(from, to) {
+        if (!chess || gameFinished || botThinking) return;
+
+        const move = chess.move({
+            from,
+            to,
+            promotion: 'q'
+        });
+
+        if (!move) {
+            selectedSquare = null;
+            legalMoves = [];
+            renderBoard();
+            return;
+        }
+
+        lastMove = {
+            from: move.from,
+            to: move.to
+        };
+
+        selectedSquare = null;
+        legalMoves = [];
+        hintMove = null;
+
+        moveHistory.push(move);
+        afterMove();
+
+        if (!gameFinished) {
+            botThinking = true;
+            updateControlAvailability();
+            updateGameStatus();
+
+            renderBoard();
+
+            botTimer = setTimeout(() => {
+                makeBotMove();
+            }, 450);
+        }
+    }
+
+    /* =========================================
+       BOT
+       ========================================= */
+
+    const PIECE_VALUES = {
+        p: 100,
+        n: 320,
+        b: 335,
+        r: 500,
+        q: 900,
+        k: 20000
     };
 
-    selectedSquare = bestMove.from;
+    function evaluateBoard() {
+        let score = 0;
+        const board = chess.board();
 
-    legalTargets = [bestMove.to];
+        for (let row = 0; row < 8; row++) {
+            for (let col = 0; col < 8; col++) {
+                const piece = board[row][col];
+                if (!piece) continue;
 
-    renderBoard();
+                let value = PIECE_VALUES[piece.type];
 
-    updateGameStatus(
-        `Попробуй ход ${bestMove.from} → ${bestMove.to}`
-    );
+                const centerDistance =
+                    Math.abs(3.5 - col) +
+                    Math.abs(3.5 - row);
 
-}
+                if (piece.type === 'p') {
+                    const advancement = piece.color === 'b'
+                        ? row
+                        : 7 - row;
 
+                    value += advancement * 8;
+                }
 
-/* ---------- UNDO ---------- */
+                if (['n', 'b'].includes(piece.type)) {
+                    value += (7 - centerDistance) * 5;
+                }
 
-function undoMove() {
+                score += piece.color === 'b' ? value : -value;
+            }
+        }
 
-    if (currentMode !== "practice") {
-        showToast("Отмена ходов отключена в карьере");
-        return;
+        return score;
     }
 
-    if (botThinking || gameFinished) {
-        return;
-    }
+    function minimax(depth, alpha, beta, maximizing) {
+        if (depth === 0 || chess.game_over()) {
+            return evaluateBoard();
+        }
 
-    if (chess.history().length === 0) {
-        showToast("Пока нечего отменять");
-        return;
-    }
+        const moves = chess.moves({ verbose: true });
 
-    chess.undo();
+        moves.sort((a, b) => {
+            const aValue = a.captured
+                ? PIECE_VALUES[a.captured] : 0;
+            const bValue = b.captured
+                ? PIECE_VALUES[b.captured] : 0;
+            return bValue - aValue;
+        });
 
-    if (chess.turn() === "b" && chess.history().length > 0) {
-        chess.undo();
-    }
+        if (maximizing) {
+            let best = -Infinity;
 
-    selectedSquare = null;
+            for (const move of moves) {
+                chess.move(move);
+                const score = minimax(depth - 1, alpha, beta, false);
+                chess.undo();
 
-    legalTargets = [];
+                best = Math.max(best, score);
+                alpha = Math.max(alpha, best);
 
-    lastMove = null;
+                if (beta <= alpha) break;
+            }
 
-    hintMove = null;
-
-    gameFinished = false;
-
-    renderBoard();
-
-    updateMoveList();
-
-    updateGameStatus("Ход отменён. Продолжай тренировку.");
-
-    updateControlButtons();
-
-}
-
-
-/* ---------- RESTART ---------- */
-
-function restartGame() {
-
-    if (botThinking) {
-        showToast("Подожди, компьютер делает ход");
-        return;
-    }
-
-    startNewGame();
-
-    showToast("Новая партия началась");
-
-}
-
-
-/* ---------- GAME END ---------- */
-
-function checkGameEnd() {
-
-    if (!chess.game_over()) {
-        return false;
-    }
-
-    if (gameFinished) {
-        return true;
-    }
-
-    gameFinished = true;
-
-    botThinking = false;
-
-    let result;
-
-    let message;
-
-    if (chess.in_checkmate()) {
-
-        if (chess.turn() === "b") {
-
-            result = "win";
-
-            message = "Победа! Ты выиграл партию.";
-
+            return best;
         } else {
+            let best = Infinity;
 
-            result = "loss";
+            for (const move of moves) {
+                chess.move(move);
+                const score = minimax(depth - 1, alpha, beta, true);
+                chess.undo();
 
-            message = "Компьютер победил. Попробуй ещё раз.";
+                best = Math.min(best, score);
+                beta = Math.min(beta, best);
 
+                if (beta <= alpha) break;
+            }
+
+            return best;
         }
-
-    } else {
-
-        result = "draw";
-
-        message = "Ничья! Хорошая партия.";
-
     }
 
-    registerResult(result);
+    function chooseBotMove() {
+        const moves = chess.moves({ verbose: true });
+        if (!moves.length) return null;
 
-    updateGameStatus(message);
+        const depth = currentLevel >= 15 ? 3 : 2;
 
-    updateControlButtons();
+        let bestMove = null;
+        let bestScore = Infinity;
 
-    if (result === "win" && currentMode === "career") {
-        setTimeout(showCareerVictory, 500);
-    }
+        for (const move of moves) {
+            chess.move(move);
 
-    return true;
-
-}
-
-
-/* ---------- SAVE RESULT ---------- */
-
-function registerResult(result) {
-
-    saveData.games++;
-
-    if (result === "win") {
-        saveData.wins++;
-    }
-
-    if (result === "loss") {
-        saveData.losses++;
-    }
-
-    if (result === "draw") {
-        saveData.draws++;
-    }
-
-    if (
-        result === "win" &&
-        currentMode === "career"
-    ) {
-
-        if (!saveData.completedLevels.includes(currentLevel)) {
-
-            saveData.completedLevels.push(currentLevel);
-
-        }
-
-        if (currentLevel === saveData.unlockedLevel) {
-
-            saveData.unlockedLevel = Math.min(
-                TOTAL_LEVELS,
-                saveData.unlockedLevel + 1
+            const score = minimax(
+                depth - 1,
+                -Infinity,
+                Infinity,
+                true
             );
 
+            chess.undo();
+
+            const variation = Math.random() * Math.max(
+                0,
+                9 - currentLevel * 0.12
+            );
+
+            if (score + variation < bestScore) {
+                bestScore = score + variation;
+                bestMove = move;
+            }
         }
 
+        return bestMove || moves[
+            Math.floor(Math.random() * moves.length)
+        ];
     }
 
-    const historyItem = {
+    function makeBotMove() {
+        if (!chess || gameFinished) return;
 
-        date: new Date().toLocaleString("ru-RU"),
+        if (chess.turn() !== 'b') {
+            botThinking = false;
+            return;
+        }
 
-        mode: currentMode,
+        const move = chooseBotMove();
 
-        level: currentLevel,
+        if (!move) {
+            botThinking = false;
+            checkGameEnd();
+            return;
+        }
 
-        opponent: currentMode === "career"
-            ? OPPONENTS[currentLevel - 1]
-            : "Тренировка",
+        const result = chess.move(move);
 
-        result: result,
+        if (result) {
+            lastMove = {
+                from: result.from,
+                to: result.to
+            };
 
-        moves: Math.floor(chess.history().length / 2)
+            moveHistory.push(result);
+        }
 
-    };
+        botThinking = false;
 
-    saveData.history.unshift(historyItem);
-
-    saveData.history = saveData.history.slice(0, 30);
-
-    saveProgress();
-
-    updateAllStats();
-
-    createLevelCards();
-
-}
-
-
-/* ---------- VICTORY ---------- */
-
-function showCareerVictory() {
-
-    if (currentMode !== "career") return;
-
-    if (!gameFinished) return;
-
-    const completed = saveData.completedLevels.includes(currentLevel);
-
-    if (!completed) return;
-
-    if (currentLevel === TOTAL_LEVELS) {
-
-        showToast("НЕВЕРОЯТНО! Ты прошёл всю академию!");
-
-        return;
-
+        afterMove();
+        updateControlAvailability();
     }
 
-    showToast(
-        `Победа! Уровень ${currentLevel} пройден. Открыт следующий!`
-    );
+    /* =========================================
+       MOVE PROCESSING
+       ========================================= */
 
-}
-
-
-/* ---------- MOVE HISTORY ---------- */
-
-function updateMoveList() {
-
-    const history = chess.history();
-
-    moveList.innerHTML = "";
-
-    if (!history.length) {
-
-        const empty = document.createElement("span");
-
-        empty.className = "muted";
-
-        empty.textContent = "Ходы появятся здесь";
-
-        moveList.appendChild(empty);
-
-        return;
-
+    function afterMove() {
+        renderBoard();
+        renderMoveList();
+        updateGameStatus();
+        checkGameEnd();
     }
 
-    for (let i = 0; i < history.length; i += 2) {
+    function renderMoveList() {
+        const container = findElement(
+            '#moveList',
+            '.move-list',
+            '#moves'
+        );
 
-        const number = document.createElement("span");
+        if (!container) return;
 
-        number.className = "move-num";
+        container.innerHTML = '';
 
-        number.textContent = Math.floor(i / 2) + 1 + ".";
+        for (let i = 0; i < moveHistory.length; i += 2) {
+            const number = document.createElement('div');
+            number.className = 'move-num';
+            number.textContent = `${Math.floor(i / 2) + 1}.`;
 
-        const white = document.createElement("span");
+            const white = document.createElement('div');
+            white.className = 'move-cell';
+            white.textContent = moveHistory[i]?.san || '';
 
-        white.className = "move-cell";
+            const black = document.createElement('div');
+            black.className = 'move-cell';
+            black.textContent = moveHistory[i + 1]?.san || '';
 
-        white.textContent = history[i];
+            container.append(number, white, black);
+        }
 
-        const black = document.createElement("span");
-
-        black.className = "move-cell";
-
-        black.textContent = history[i + 1] || "—";
-
-        moveList.append(number, white, black);
-
+        container.scrollTop = container.scrollHeight;
     }
 
-    moveList.scrollTop = moveList.scrollHeight;
+    function updateGameStatus() {
+        const status = findElement(
+            '#gameStatus',
+            '.game-status',
+            '#statusText'
+        );
 
-}
+        if (!status || !chess) return;
 
+        if (gameFinished) return;
 
-/* ---------- STATUS ---------- */
-
-function updateGameStatus(message) {
-
-    gameStatus.textContent = message;
-
-}
-
-
-function updateTurnIndicators() {
-
-    const whiteTurn = chess.turn() === "w";
-
-    $("userTurn").classList.toggle(
-        "active",
-        whiteTurn && !gameFinished
-    );
-
-    $("botTurn").classList.toggle(
-        "active",
-        !whiteTurn && !gameFinished
-    );
-
-}
-
-
-/* ---------- CONTROL BUTTONS ---------- */
-
-function updateControlButtons() {
-
-    const isPractice = currentMode === "practice";
-
-    $("hintBtn").disabled =
-        !isPractice ||
-        gameLocked ||
-        botThinking ||
-        gameFinished ||
-        chess.turn() !== "w";
-
-    $("undoBtn").disabled =
-        !isPractice ||
-        botThinking ||
-        chess.history().length === 0;
-
-    $("restartBtn").disabled = botThinking;
-
-    updateTurnIndicators();
-
-}
-
-
-/* ---------- STATISTICS ---------- */
-
-function updateAllStats() {
-
-    $("topWins").textContent = saveData.wins;
-
-    $("topLevel").textContent =
-        String(saveData.unlockedLevel).padStart(2, "0");
-
-    $("statWins").textContent = saveData.wins;
-
-    $("statLosses").textContent = saveData.losses;
-
-    $("statGames").textContent = saveData.games;
-
-    $("statLevel").textContent =
-        `${saveData.completedLevels.length} / ${TOTAL_LEVELS}`;
-
-    updateCareerProgress();
-
-    renderHistory();
-
-}
-
-
-function renderHistory() {
-
-    const historyList = $("historyList");
-
-    historyList.innerHTML = "";
-
-    if (!saveData.history.length) {
-
-        historyList.textContent =
-            "Пока нет сыгранных партий.";
-
-        return;
-
-    }
-
-    saveData.history.forEach((item) => {
-
-        const row = document.createElement("div");
-
-        row.className = "history-row";
-
-        const left = document.createElement("span");
-
-        left.textContent =
-            `${item.opponent} · ${item.date}`;
-
-        const right = document.createElement("strong");
-
-        if (item.result === "win") {
-
-            right.textContent = "ПОБЕДА";
-
-            right.className = "result-win";
-
-        } else if (item.result === "loss") {
-
-            right.textContent = "ПОРАЖЕНИЕ";
-
-            right.className = "result-loss";
-
+        if (botThinking) {
+            status.textContent = 'Соперник обдумывает ход...';
+        } else if (chess.in_check()) {
+            status.textContent = 'Шах!';
+        } else if (chess.turn() === 'w') {
+            status.textContent = 'Ваш ход';
         } else {
-
-            right.textContent = "НИЧЬЯ";
-
+            status.textContent = 'Ход соперника';
         }
 
-        row.append(left, right);
+        const userDot = findElement('#userTurn', '.user-turn-dot');
+        const botDot = findElement('#botTurn', '.bot-turn-dot');
 
-        historyList.appendChild(row);
+        if (userDot) {
+            userDot.classList.toggle(
+                'active',
+                chess.turn() === 'w' && !botThinking
+            );
+        }
 
-    });
-
-}
-
-
-/* ---------- SETTINGS ---------- */
-
-function openSettings() {
-
-    $("modal").classList.remove("hidden");
-
-}
-
-
-function closeSettings() {
-
-    $("modal").classList.add("hidden");
-
-}
-
-
-function resetProgress() {
-
-    const confirmed = confirm(
-        "Ты действительно хочешь удалить весь прогресс? Это действие нельзя отменить."
-    );
-
-    if (!confirmed) return;
-
-    saveData = structuredClone(defaultSave);
-
-    saveProgress();
-
-    createLevelCards();
-
-    updateAllStats();
-
-    closeSettings();
-
-    showToast("Прогресс сброшен");
-
-}
-
-
-/* ---------- NAVIGATION ---------- */
-
-function leaveGame() {
-
-    if (botThinking) {
-        showToast("Подожди, компьютер делает ход");
-        return;
+        if (botDot) {
+            botDot.classList.toggle(
+                'active',
+                chess.turn() === 'b' || botThinking
+            );
+        }
     }
 
-    selectedSquare = null;
+    /* =========================================
+       GAME END
+       ========================================= */
 
-    legalTargets = [];
+    function checkGameEnd() {
+        if (!chess || !chess.game_over() || gameFinished) return;
 
-    showView("homeView");
+        gameFinished = true;
+        botThinking = false;
 
-    createLevelCards();
+        let result;
+        let message;
 
-    updateAllStats();
+        if (chess.in_checkmate()) {
+            if (chess.turn() === 'b') {
+                result = 'win';
+                message = 'Победа! Отличная партия.';
+            } else {
+                result = 'loss';
+                message = 'Мат. В этот раз победил соперник.';
+            }
+        } else {
+            result = 'draw';
+            message = 'Ничья.';
+        }
 
-}
+        save.gamesPlayed++;
 
+        if (result === 'win') {
+            save.wins++;
+            save.currentStreak++;
+            save.bestStreak = Math.max(
+                save.bestStreak,
+                save.currentStreak
+            );
 
-/* ---------- NOTIFICATIONS ---------- */
+            if (mode === 'career') {
+                if (!save.completedLevels.includes(currentLevel)) {
+                    save.completedLevels.push(currentLevel);
+                }
 
-function showToast(message) {
+                save.unlockedLevel = Math.max(
+                    save.unlockedLevel,
+                    Math.min(50, currentLevel + 1)
+                );
+            }
+        } else if (result === 'loss') {
+            save.losses++;
+            save.currentStreak = 0;
+        } else {
+            save.draws++;
+        }
 
-    const toast = $("toast");
+        save.history.unshift({
+            date: new Date().toLocaleDateString('ru-RU'),
+            mode,
+            level: currentLevel,
+            result
+        });
 
-    if (!toast) return;
+        save.history = save.history.slice(0, 30);
 
-    toast.textContent = message;
+        saveData();
+        renderLevels();
+        renderStats();
+        updateControlAvailability();
 
-    toast.classList.add("show");
+        const status = findElement(
+            '#gameStatus',
+            '.game-status',
+            '#statusText'
+        );
 
-    clearTimeout(toastTimeout);
+        if (status) status.textContent = message;
 
-    toastTimeout = setTimeout(() => {
+        showToast(message);
 
-        toast.classList.remove("show");
+        if (mode === 'career' && result === 'win') {
+            setTimeout(() => {
+                showToast(
+                    currentLevel < 50
+                        ? `Уровень ${currentLevel} пройден! Следующий открыт.`
+                        : 'Ты прошёл всю карьеру!'
+                );
+            }, 1300);
+        }
+    }
 
-    }, 2600);
+    /* =========================================
+       PRACTICE TOOLS
+       ========================================= */
 
-}
+    function undoMove() {
+        if (!chess || gameFinished || mode !== 'practice') {
+            return;
+        }
 
+        clearTimeout(botTimer);
 
-/* ---------- KEYBOARD ---------- */
+        if (chess.history().length === 0) return;
 
-document.addEventListener("keydown", (event) => {
+        chess.undo();
 
-    if (event.key === "Escape") {
+        if (chess.turn() === 'b' && chess.history().length > 0) {
+            chess.undo();
+        }
 
+        moveHistory = chess.history({ verbose: true });
+
+        selectedSquare = null;
+        legalMoves = [];
+        hintMove = null;
+        botThinking = false;
+
+        lastMove = moveHistory.length
+            ? {
+                from: moveHistory[moveHistory.length - 1].from,
+                to: moveHistory[moveHistory.length - 1].to
+            }
+            : null;
+
+        renderBoard();
+        renderMoveList();
+        updateGameStatus();
+        updateControlAvailability();
+    }
+
+    function showHint() {
+        if (
+            !chess ||
+            mode !== 'practice' ||
+            gameFinished ||
+            chess.turn() !== 'w'
+        ) return;
+
+        const move = chooseHint();
+
+        if (!move) return;
+
+        hintMove = {
+            from: move.from,
+            to: move.to
+        };
+
+        selectedSquare = move.from;
+        legalMoves = chess.moves({
+            square: move.from,
+            verbose: true
+        });
+
+        renderBoard();
+        showToast(`Попробуй ход ${move.from} → ${move.to}`);
+    }
+
+    function chooseHint() {
+        const moves = chess.moves({ verbose: true });
+        if (!moves.length) return null;
+
+        let best = null;
+        let bestScore = -Infinity;
+
+        for (const move of moves) {
+            let score = 0;
+
+            if (move.captured) {
+                score += PIECE_VALUES[move.captured] * 0.8;
+            }
+
+            if (move.san.includes('+')) score += 70;
+            if (move.san.includes('#')) score += 10000;
+
+            const center = ['d4', 'e4', 'd5', 'e5'];
+            if (center.includes(move.to)) score += 20;
+
+            if (score > bestScore) {
+                bestScore = score;
+                best = move;
+            }
+        }
+
+        return best;
+    }
+
+    function restartGame() {
+        startGame(mode, currentLevel);
+    }
+
+    function updateControlAvailability() {
+        const practice = mode === 'practice';
+
+        const undo = findElement('#undoBtn', '[data-action="undo"]');
+        const hint = findElement('#hintBtn', '[data-action="hint"]');
+
+        if (undo) {
+            undo.disabled = !practice || gameFinished ||
+                chess?.history().length === 0;
+        }
+
+        if (hint) {
+            hint.disabled = !practice || gameFinished ||
+                chess?.turn() !== 'w';
+        }
+    }
+
+    /* =========================================
+       STATISTICS
+       ========================================= */
+
+    function renderStats() {
+        const values = {
+            games: save.gamesPlayed,
+            wins: save.wins,
+            losses: save.losses,
+            draws: save.draws,
+            streak: save.bestStreak,
+            levels: save.completedLevels.length
+        };
+
+        const mapping = {
+            games: ['#statGames', '[data-stat="games"]'],
+            wins: ['#statWins', '[data-stat="wins"]'],
+            losses: ['#statLosses', '[data-stat="losses"]'],
+            draws: ['#statDraws', '[data-stat="draws"]'],
+            streak: ['#statStreak', '[data-stat="streak"]'],
+            levels: ['#statLevels', '[data-stat="levels"]']
+        };
+
+        Object.entries(mapping).forEach(([key, selectors]) => {
+            const element = findElement(...selectors);
+            if (element) element.textContent = values[key];
+        });
+
+        const winRate = save.gamesPlayed
+            ? Math.round(save.wins / save.gamesPlayed * 100)
+            : 0;
+
+        const rate = findElement('#winRate', '[data-stat="winrate"]');
+        if (rate) rate.textContent = `${winRate}%`;
+
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const container = findElement(
+            '#historyList',
+            '.history-list',
+            '#gameHistory'
+        );
+
+        if (!container) return;
+
+        container.innerHTML = '';
+
+        if (!save.history.length) {
+            container.innerHTML = `
+                <p class="muted">Здесь появятся твои сыгранные партии.</p>
+            `;
+            return;
+        }
+
+        save.history.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'history-row';
+
+            const label = item.mode === 'career'
+                ? `Уровень ${item.level}`
+                : 'Тренировка';
+
+            const resultText = {
+                win: 'Победа',
+                loss: 'Поражение',
+                draw: 'Ничья'
+            }[item.result];
+
+            row.innerHTML = `
+                <span>${label}</span>
+                <span>${item.date}</span>
+                <strong class="result-${item.result}">
+                    ${resultText}
+                </strong>
+            `;
+
+            container.appendChild(row);
+        });
+    }
+
+    /* =========================================
+       SETTINGS
+       ========================================= */
+
+    function openSettings() {
+        const modal = findElement(
+            '#settingsModal',
+            '.modal-backdrop'
+        );
+
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeSettings() {
+        const modal = findElement(
+            '#settingsModal',
+            '.modal-backdrop'
+        );
+
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function resetProgress() {
+        const confirmed = confirm(
+            'Ты действительно хочешь удалить весь прогресс Chess Academy?'
+        );
+
+        if (!confirmed) return;
+
+        save = structuredClone(DEFAULT_SAVE);
+        saveData();
+
+        renderLevels();
+        renderStats();
         closeSettings();
 
+        showView('home');
+        showToast('Прогресс сброшен');
     }
 
-});
+    /* =========================================
+       EVENT LISTENERS
+       ========================================= */
+
+    function bindEvents() {
+        const practiceButtons = $$(
+            '#practiceBtn, [data-action="practice"]'
+        );
+
+        practiceButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                startGame('practice', 1);
+            });
+        });
+
+        const homeButtons = $$(
+            '#homeBtn, [data-action="home"]'
+        );
+
+        homeButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                clearTimeout(botTimer);
+                showView('home');
+            });
+        });
+
+        const statsButtons = $$(
+            '#statsBtn, [data-action="stats"]'
+        );
+
+        statsButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                renderStats();
+                showView('stats');
+            });
+        });
+
+        const restartButtons = $$(
+            '#restartBtn, [data-action="restart"]'
+        );
+
+        restartButtons.forEach(button => {
+            button.addEventListener('click', restartGame);
+        });
+
+        const undoButtons = $$(
+            '#undoBtn, [data-action="undo"]'
+        );
+
+        undoButtons.forEach(button => {
+            button.addEventListener('click', undoMove);
+        });
+
+        const hintButtons = $$(
+            '#hintBtn, [data-action="hint"]'
+        );
+
+        hintButtons.forEach(button => {
+            button.addEventListener('click', showHint);
+        });
+
+        const settingsButtons = $$(
+            '#settingsBtn, [data-action="settings"]'
+        );
+
+        settingsButtons.forEach(button => {
+            button.addEventListener('click', openSettings);
+        });
+
+        const closeButtons = $$(
+            '#closeSettings, [data-action="close-settings"]'
+        );
+
+        closeButtons.forEach(button => {
+            button.addEventListener('click', closeSettings);
+        });
+
+        const resetButtons = $$(
+            '#resetProgress, [data-action="reset-progress"]'
+        );
+
+        resetButtons.forEach(button => {
+            button.addEventListener('click', resetProgress);
+        });
+
+        const flipButtons = $$(
+            '#flipBoard, [data-action="flip"]'
+        );
+
+        flipButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                boardFlipped = !boardFlipped;
+                renderBoard();
+            });
+        });
+
+        $$('.nav-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const view = item.dataset.view;
+                if (['home', 'game', 'stats'].includes(view)) {
+                    if (view === 'stats') renderStats();
+                    showView(view);
+                }
+            });
+        });
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') closeSettings();
+        });
+    }
+
+    /* =========================================
+       INITIALIZATION
+       ========================================= */
+
+    function init() {
+        if (typeof Chess === 'undefined') {
+            console.error(
+                'Chess Academy: chess.js не загружена. ' +
+                'Проверь подключение библиотеки в index.html.'
+            );
+            showToast('Не удалось загрузить шахматный движок');
+            return;
+        }
+
+        bindEvents();
+        renderLevels();
+        renderStats();
+        updateHeaderStats();
+
+        showView('home');
+
+        console.log('Chess Academy успешно запущена.');
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
