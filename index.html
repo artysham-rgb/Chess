@@ -1,0 +1,364 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101114">
+
+    <title>Chess Academy</title>
+
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="app-shell">
+
+    <!-- HEADER -->
+    <header class="topbar">
+
+        <a class="brand" href="#" aria-label="Chess Academy">
+            <span class="brand-mark">♞</span>
+            <span>
+                CHESS<span class="brand-light">ACADEMY</span>
+            </span>
+        </a>
+
+        <div class="top-stats">
+            <span>
+                УРОВЕНЬ
+                <b id="topLevel">01</b>
+            </span>
+
+            <span>
+                ПОБЕДЫ
+                <b id="topWins">0</b>
+            </span>
+        </div>
+
+        <button class="icon-btn" id="settingsBtn" title="Настройки">
+            ⚙
+        </button>
+
+    </header>
+
+
+    <main>
+
+        <!-- HOME / CAREER -->
+        <section id="homeView" class="view active">
+
+            <div class="hero">
+
+                <div class="eyebrow">
+                    ТВОЯ ШАХМАТНАЯ ЛИГА
+                </div>
+
+                <h1>
+                    Стань сильнее.<br>
+                    <span>Ход за ходом.</span>
+                </h1>
+
+                <p>
+                    50 соперников. 50 испытаний. Один путь к вершине.
+                </p>
+
+                <div class="hero-actions">
+
+                    <button class="primary-btn" id="continueBtn">
+                        Продолжить карьеру
+                        <span>→</span>
+                    </button>
+
+                    <button class="secondary-btn" id="practiceBtn">
+                        Свободная тренировка
+                    </button>
+
+                </div>
+
+            </div>
+
+
+            <div class="section-heading">
+
+                <div>
+                    <div class="eyebrow">ПРОГРЕСС</div>
+                    <h2>Твоя карьера</h2>
+                </div>
+
+                <span class="muted" id="progressText">
+                    0 / 50 пройдено
+                </span>
+
+            </div>
+
+
+            <div class="progress-track">
+                <div id="progressFill"></div>
+            </div>
+
+
+            <div class="level-grid" id="levelGrid"></div>
+
+        </section>
+
+
+
+        <!-- GAME -->
+        <section id="gameView" class="view">
+
+            <div class="game-header">
+
+                <button class="back-btn" id="backBtn">
+                    ← Назад
+                </button>
+
+                <div>
+                    <div class="eyebrow" id="gameModeLabel">
+                        КАРЬЕРА
+                    </div>
+
+                    <h2 id="opponentName">
+                        Соперник 01
+                    </h2>
+                </div>
+
+                <div class="elo-pill" id="opponentElo">
+                    800 ELO
+                </div>
+
+            </div>
+
+
+            <div class="game-layout">
+
+                <!-- CHESSBOARD -->
+                <div class="board-column">
+
+                    <div class="player-row">
+
+                        <div class="avatar">♟</div>
+
+                        <div>
+                            <b id="botName">Соперник</b>
+                            <small id="botStatus">Компьютер</small>
+                        </div>
+
+                        <span class="turn-dot" id="botTurn"></span>
+
+                    </div>
+
+
+                    <div class="board-frame">
+                        <div
+                            id="board"
+                            class="board"
+                            aria-label="Шахматная доска"
+                        ></div>
+                    </div>
+
+
+                    <div class="player-row user-row">
+
+                        <div class="avatar user-avatar">♙</div>
+
+                        <div>
+                            <b>Ты</b>
+                            <small>Белые</small>
+                        </div>
+
+                        <span class="turn-dot active" id="userTurn"></span>
+
+                    </div>
+
+
+                    <div class="game-status" id="gameStatus">
+                        Твой ход. Сделай первый ход.
+                    </div>
+
+                </div>
+
+
+
+                <!-- GAME CONTROLS -->
+                <aside class="game-side">
+
+
+                    <div class="panel">
+
+                        <div class="panel-title">
+                            ПАРТИЯ
+                        </div>
+
+                        <div class="move-list" id="moveList">
+                            <span class="muted">
+                                Ходы появятся здесь
+                            </span>
+                        </div>
+
+                    </div>
+
+
+
+                    <div class="panel controls-panel">
+
+                        <div class="panel-title">
+                            УПРАВЛЕНИЕ
+                        </div>
+
+                        <button class="control-btn" id="hintBtn">
+                            ✦ Подсказка
+                        </button>
+
+                        <button class="control-btn" id="undoBtn">
+                            ↶ Отменить ход
+                        </button>
+
+                        <button class="control-btn" id="restartBtn">
+                            ⟳ Начать заново
+                        </button>
+
+                        <p class="rules-note" id="modeNote">
+                            В карьере подсказки и отмена ходов отключены.
+                        </p>
+
+                    </div>
+
+                </aside>
+
+            </div>
+
+        </section>
+
+
+
+        <!-- STATISTICS -->
+        <section id="statsView" class="view">
+
+            <div class="section-heading">
+
+                <div>
+                    <div class="eyebrow">
+                        ТВОИ РЕЗУЛЬТАТЫ
+                    </div>
+
+                    <h2>Статистика</h2>
+                </div>
+
+                <button class="back-btn" id="statsBack">
+                    ← На главную
+                </button>
+
+            </div>
+
+
+
+            <div class="stats-grid">
+
+                <div class="stat-card">
+                    <small>ПОБЕДЫ</small>
+                    <strong id="statWins">0</strong>
+                </div>
+
+                <div class="stat-card">
+                    <small>ПОРАЖЕНИЯ</small>
+                    <strong id="statLosses">0</strong>
+                </div>
+
+                <div class="stat-card">
+                    <small>СЫГРАНО ПАРТИЙ</small>
+                    <strong id="statGames">0</strong>
+                </div>
+
+                <div class="stat-card">
+                    <small>УРОВЕНЬ КАРЬЕРЫ</small>
+                    <strong id="statLevel">1 / 50</strong>
+                </div>
+
+            </div>
+
+
+
+            <div class="panel history-panel">
+
+                <div class="panel-title">
+                    ПОСЛЕДНИЕ ПАРТИИ
+                </div>
+
+                <div id="historyList" class="history-list">
+                    Пока нет сыгранных партий.
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+
+        <button class="nav-item active" data-view="homeView">
+            ♞
+            <span>Карьера</span>
+        </button>
+
+        <button class="nav-item" data-view="statsView">
+            ▤
+            <span>Статистика</span>
+        </button>
+
+    </nav>
+
+</div>
+
+
+
+<!-- SETTINGS MODAL -->
+<div class="modal-backdrop hidden" id="modal">
+
+    <div class="modal">
+
+        <button class="modal-close" id="modalClose">
+            ×
+        </button>
+
+        <div class="eyebrow">
+            НАСТРОЙКИ
+        </div>
+
+        <h2>Твоя академия</h2>
+
+        <p>
+            Прогресс сохраняется автоматически
+            в этом браузере на устройстве.
+        </p>
+
+        <button class="danger-btn" id="resetProgress">
+            Сбросить весь прогресс
+        </button>
+
+    </div>
+
+</div>
+
+
+
+<!-- NOTIFICATIONS -->
+<div class="toast" id="toast"></div>
+
+
+
+<!-- CHESS ENGINE LIBRARY -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+
+<!-- MAIN APPLICATION SCRIPT -->
+<script src="app.js"></script>
+
+</body>
+</html>
